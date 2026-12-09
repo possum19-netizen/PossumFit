@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import fs from 'fs';
+import path from 'path';
 import { env } from './config/env';
 import { generalApiLimiter } from './middleware/rateLimit';
 import authRoutes from './routes/auth.routes';
@@ -15,7 +17,7 @@ import aiRoutes from './routes/ai.routes';
 export function createApp() {
   const app = express();
 
-  app.use(helmet());
+  app.use(helmet({ contentSecurityPolicy: false }));
   app.use(
     cors({
       origin: env.CORS_ORIGIN.split(',').map((s) => s.trim()),
@@ -37,6 +39,20 @@ export function createApp() {
   app.use('/api/reports', reportsRoutes);
   app.use('/api/settings', settingsRoutes);
   app.use('/api/ai', aiRoutes);
+
+  // Serve built React frontend in single-service production deployment
+  const frontendDist = [
+    path.resolve(process.cwd(), '../frontend/dist'),
+    path.resolve(__dirname, '../../frontend/dist'),
+  ].find((p) => fs.existsSync(path.join(p, 'index.html')));
+
+  if (frontendDist) {
+    app.use(express.static(frontendDist));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api')) return next();
+      res.sendFile(path.join(frontendDist, 'index.html'));
+    });
+  }
 
   app.use(
     (

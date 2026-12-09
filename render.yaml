@@ -1,10 +1,16 @@
+databases:
+  - name: possumfit-db
+    plan: free
+    databaseName: possumfit
+    user: possumfit
+
 services:
   - type: web
-    name: possumfit-backend
+    name: possumfit-app
     runtime: node
-    rootDir: backend
-    buildCommand: npm install && npm run build
-    startCommand: npm start
+    plan: free
+    buildCommand: cd frontend && npm install --include=dev && npm run build && cd ../backend && npm install --include=dev && npm run build
+    startCommand: cd backend && npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
@@ -12,12 +18,14 @@ services:
       - key: PORT
         value: 4000
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: possumfit-db
+          property: connectionString
       - key: JWT_SECRET
         generateValue: true
       - key: ENCRYPTION_SECRET
         generateValue: true
       - key: CORS_ORIGIN
-        value: https://possumfit.vercel.app
+        value: '*'
       - key: GEMINI_DEFAULT_MODEL
         value: gemini-3.8-flash
