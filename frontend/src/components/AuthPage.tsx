@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Flame, Lock, Mail, User as UserIcon } from 'lucide-react';
+import { Lock, Mail, User as UserIcon } from 'lucide-react';
 import { apiRequest, setToken } from '../api/client';
+import { Logo } from './Logo';
 import { User } from '../types';
 
 interface AuthPageProps {
@@ -43,9 +44,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess }) => {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-emerald-50 via-white to-teal-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-4">
       <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 p-8">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-md">
-            <Flame className="w-6 h-6" />
-          </div>
+          <Logo className="w-11 h-11" />
           <div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-white">PossumFit</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">

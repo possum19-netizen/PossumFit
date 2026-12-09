@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
-  Flame,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -24,6 +23,7 @@ import { ReportsPage } from './components/ReportsPage';
 import { AiAssistantPage } from './components/AiAssistantPage';
 import { ProfilePage } from './components/ProfilePage';
 import { SettingsPage } from './components/SettingsPage';
+import { Logo } from './components/Logo';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'แดชบอร์ด', icon: LayoutDashboard },
@@ -81,7 +81,7 @@ export function App() {
       {/* Mobile Topbar */}
       <div className="md:hidden flex items-center justify-between px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-2 font-bold text-lg">
-          <Flame className="w-5 h-5 text-emerald-600" /> PossumFit
+          <Logo className="w-7 h-7" /> PossumFit
         </div>
         <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2">
           {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -96,13 +96,11 @@ export function App() {
       >
         <div>
           <div className="hidden md:flex items-center gap-3 px-2 py-3 mb-5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/20">
-              <Flame className="w-5 h-5" />
-            </div>
+            <Logo className="w-10 h-10" />
             <div>
               <div className="font-bold text-lg tracking-tight leading-tight">PossumFit</div>
               <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                Smart Nutrition & Deficit
+                Health & Nutrition Tracker
               </div>
             </div>
           </div>
@@ -172,7 +170,12 @@ export function App() {
           {activeTab === 'ai' && <AiAssistantPage onNavigate={setActiveTab} />}
           {activeTab === 'profile' && <ProfilePage />}
           {activeTab === 'settings' && (
-            <SettingsPage darkMode={darkMode} onToggleDark={() => setDarkMode(!darkMode)} />
+            <SettingsPage
+              user={user}
+              onUserUpdated={setUser}
+              darkMode={darkMode}
+              onToggleDark={() => setDarkMode(!darkMode)}
+            />
           )}
         </div>
       </main>

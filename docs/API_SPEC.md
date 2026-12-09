@@ -10,6 +10,8 @@ Authentication: `Authorization: Bearer <JWT_TOKEN>` (required on all endpoints e
 - `POST /api/auth/register` — Body: `{ email, password, displayName }` -> `201 { token, user }`
 - `POST /api/auth/login` — Body: `{ email, password }` -> `200 { token, user }`
 - `GET /api/auth/me` — Returns current authenticated user profile summary.
+- `PUT /api/auth/account` — Body: `{ displayName, email, currentPassword? }` (`currentPassword` required when the email changes) -> `200 { token, user, message }`; a fresh token is returned because the JWT carries the email. `401` wrong password, `409` email taken.
+- `PUT /api/auth/password` — Body: `{ currentPassword, newPassword }` (min 6 chars) -> `200 { message }`; `401` wrong current password.
 
 ## Profile & TDEE
 - `GET /api/profile` — Returns `{ profile, calculation, bmi }`
