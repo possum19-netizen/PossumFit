@@ -100,7 +100,8 @@ async function callGeminiAPI(
 
 function safeParseJson<T>(raw: string): T {
   const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-  return JSON.parse(cleaned) as T;
+  const match = cleaned.match(/\{[\s\S]*\}/);
+  return JSON.parse(match ? match[0] : cleaned) as T;
 }
 
 export async function analyzeFoodFromText(
@@ -183,8 +184,8 @@ export async function analyzeFoodFromImage(
         parts: [
           { text: prompt },
           {
-            inline_data: {
-              mime_type: mimeType,
+            inlineData: {
+              mimeType,
               data: base64,
             },
           },

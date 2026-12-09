@@ -226,13 +226,53 @@ export const FoodDiaryPage: React.FC = () => {
     }
   };
 
+  const compressImageIfPossible = (file: File): Promise<File> =>
+    new Promise((resolve) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const maxDim = 1280;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(file);
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) return resolve(file);
+            resolve(new File([blob], 'food.jpg', { type: 'image/jpeg' }));
+          },
+          'image/jpeg',
+          0.85
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+      img.src = url;
+    });
+
   const handleAnalyzeImage = async () => {
     if (!imageFile) return;
     setAiLoading(true);
     setError('');
     try {
+      const prepared = await compressImageIfPossible(imageFile);
       const fd = new FormData();
-      fd.append('image', imageFile);
+      fd.append('image', prepared);
       if (imageNote) fd.append('note', imageNote);
       const res = await apiRequest<{ analysis: any }>('/ai/analyze-image', {
         method: 'POST',
@@ -443,6 +483,12 @@ export const FoodDiaryPage: React.FC = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {error && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-sm">
+                {error}
+              </div>
+            )}
 
             {!editingId && (
               <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
@@ -701,9 +747,12 @@ export const FoodDiaryPage: React.FC = () => {
               <div className="space-y-3">
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => setImageFile(e.target.files?.[0] || null)}
-                  className="w-full text-sm"
+                  accept="image/*"
+                  onChange={(e) => {
+                    setImageFile(e.target.files?.[0] || null);
+                    setError('');
+                  }}
+                  className="w-full text-sm file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-purple-50 file:text-purple-700 dark:file:bg-purple-950/50 dark:file:text-purple-300"
                 />
                 <input
                   type="text"
