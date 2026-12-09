@@ -17,7 +17,11 @@ export const imageUpload = multer({
   },
   fileFilter: (_req, file, cb) => {
     if (!ALLOWED_MIME_TYPES.has(file.mimetype.toLowerCase())) {
-      cb(new Error('รองรับเฉพาะไฟล์รูปภาพ JPEG, PNG, WebP และ HEIC เท่านั้น'));
+      cb(
+        Object.assign(new Error('รองรับเฉพาะไฟล์รูปภาพ JPEG, PNG, WebP และ HEIC เท่านั้น'), {
+          status: 415,
+        })
+      );
       return;
     }
     cb(null, true);

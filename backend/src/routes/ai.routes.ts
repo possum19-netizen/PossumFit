@@ -70,7 +70,7 @@ router.post(
   imageUpload.single('image'),
   async (req: Request, res: Response) => {
     if (!req.file) {
-      res.status(400).json({ error: 'กรุณาอัปโหลดรูปภาพอาหาร (JPEG, PNG, WebP ไม่เกิน 5MB)' });
+      res.status(400).json({ error: 'กรุณาอัปโหลดรูปภาพอาหาร (JPEG, PNG, WebP, HEIC ไม่เกิน 10MB)' });
       return;
     }
 

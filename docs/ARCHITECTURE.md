@@ -15,7 +15,7 @@ flowchart LR
 ### Key Architectural Principles
 1. **API Key Security**: User-provided Google Gemini API keys are encrypted at rest using AES-256-GCM (`ENCRYPTION_SECRET`) and stored in PostgreSQL. Keys are never returned to the frontend in plaintext, never logged, and all Gemini requests are proxied through the backend.
 2. **Data Isolation**: Every user-owned table (`user_profiles`, `food_logs`, `favorite_foods`, `weight_logs`, `daily_metrics`, `ai_messages`) is scoped by `user_id` enforced via JWT authentication middleware.
-3. **Separated AI Service**: `gemini.service.ts` is decoupled from business logic and database queries, allowing model switching (`gemini-2.5-flash`, `gemini-2.5-pro`, etc.) via environment or user settings.
+3. **Separated AI Service**: `gemini.service.ts` is decoupled from business logic and database queries, allowing model switching (`gemini-3.5-flash-lite` default, `gemini-3.8-flash`, `gemini-3.1-pro-preview`) via environment or user settings.
 4. **Transparent Provenance**: Every food log records `data_source` (`database`, `user`, `ai`) and `confidence_level` (`high`, `medium`, `low`).
 
 ---

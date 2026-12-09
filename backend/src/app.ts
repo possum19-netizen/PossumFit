@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
 import { env } from './config/env';
@@ -18,10 +19,14 @@ export function createApp() {
   const app = express();
 
   app.use(helmet({ contentSecurityPolicy: false }));
+  // Auth uses a Bearer token header (no cookies), so credentialed CORS is not needed.
+  // CORS_ORIGIN='*' allows any origin; otherwise it is a comma-separated allowlist.
+  const corsOrigins = env.CORS_ORIGIN.split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
   app.use(
     cors({
-      origin: env.CORS_ORIGIN.split(',').map((s) => s.trim()),
-      credentials: true,
+      origin: corsOrigins.includes('*') ? '*' : corsOrigins,
     })
   );
   app.use(express.json({ limit: '2mb' }));
@@ -56,13 +61,32 @@ export function createApp() {
 
   app.use(
     (
-      err: Error,
+      err: Error & { status?: number; statusCode?: number },
       _req: express.Request,
       res: express.Response,
       _next: express.NextFunction
     ) => {
-      console.error('Unhandled error:', err.message);
-      res.status(400).json({ error: err.message || 'เกิดข้อผิดพลาดภายในระบบ' });
+      // Upload errors (size limit, too many files, etc.)
+      if (err instanceof multer.MulterError) {
+        const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+        const message =
+          err.code === 'LIMIT_FILE_SIZE'
+            ? 'ไฟล์รูปภาพมีขนาดใหญ่เกิน 10MB'
+            : `อัปโหลดไฟล์ไม่สำเร็จ (${err.code})`;
+        res.status(status).json({ error: message });
+        return;
+      }
+
+      // Client errors raised by middleware (body-parser, upload file filter, ...) are safe to echo
+      const status = err.status ?? err.statusCode;
+      if (status && status >= 400 && status < 500) {
+        res.status(status).json({ error: err.message || 'คำขอไม่ถูกต้อง' });
+        return;
+      }
+
+      // Anything else is an internal error: log it, but never leak details to the client
+      console.error('Unhandled error:', err);
+      res.status(500).json({ error: 'เกิดข้อผิดพลาดภายในระบบ' });
     }
   );
 

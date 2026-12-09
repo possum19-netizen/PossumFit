@@ -40,7 +40,7 @@ Authentication: `Authorization: Bearer <JWT_TOKEN>` (required on all endpoints e
 
 ## Google Gemini AI Integration (Rate Limited)
 - `POST /api/ai/analyze-text` — Body: `{ text }` -> Structured Thai food nutrition estimate with margin of error & assumptions.
-- `POST /api/ai/analyze-image` — `multipart/form-data` (`image` max 5MB JPEG/PNG/WebP, optional `note`) -> Food analysis with uncertainty & calorie range.
+- `POST /api/ai/analyze-image` — `multipart/form-data` (`image` max 10MB JPEG/PNG/WebP/HEIC, optional `note`) -> Food analysis with uncertainty & calorie range.
 - `POST /api/ai/chat` — Body: `{ question, date? }` -> AI Nutrition Assistant grounded in real user DB data.
 - `GET /api/ai/history` — Recent AI chat history.
 
