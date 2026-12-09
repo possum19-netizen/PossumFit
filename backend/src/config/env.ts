@@ -10,7 +10,7 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16).default('dev-possumfit-jwt-secret-change-in-production-32chars'),
   ENCRYPTION_SECRET: z.string().min(32).default('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
-  GEMINI_DEFAULT_MODEL: z.string().default('gemini-3.8-flash'),
+  GEMINI_DEFAULT_MODEL: z.string().default('gemini-3.5-flash-lite'),
   GEMINI_SYSTEM_API_KEY: z.string().optional().default(''),
 });
 

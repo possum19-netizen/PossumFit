@@ -41,8 +41,10 @@ async function callGeminiAPI(
   contents: Array<{ role?: string; parts: Array<Record<string, unknown>> }>,
   options?: { responseMimeType?: string; systemInstruction?: string }
 ): Promise<string> {
-  const effectiveModel = model || env.GEMINI_DEFAULT_MODEL;
-  const url = `${GEMINI_BASE_URL}/${encodeURIComponent(effectiveModel)}:generateContent`;
+  const requested = model || env.GEMINI_DEFAULT_MODEL;
+  const candidates = Array.from(
+    new Set([requested, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'])
+  );
 
   const body: Record<string, unknown> = {
     contents,
@@ -58,31 +60,42 @@ async function callGeminiAPI(
     };
   }
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify(body),
-  });
+  let lastStatus = 500;
+  let lastErrText = '';
 
-  if (!response.ok) {
-    const errText = await response.text();
-    if (response.status === 400 || response.status === 401 || response.status === 403) {
+  for (const candidateModel of candidates) {
+    const url = `${GEMINI_BASE_URL}/${encodeURIComponent(candidateModel)}:generateContent`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify(body),
+    });
+
+    if (response.ok) {
+      const data = (await response.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) {
+        throw new Error('ไม่ได้รับคำตอบจาก Google Gemini API');
+      }
+      return text;
+    }
+
+    lastStatus = response.status;
+    lastErrText = await response.text();
+    if (response.status === 401 || response.status === 403) {
       throw new Error('Google Gemini API Key ไม่ถูกต้องหรือไม่มีสิทธิ์ใช้งาน กรุณาตรวจสอบในหน้า Settings');
     }
-    throw new Error(`Gemini API error (${response.status}): ${errText.slice(0, 200)}`);
+    if (response.status !== 404) {
+      break;
+    }
   }
 
-  const data = (await response.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) {
-    throw new Error('ไม่ได้รับคำตอบจาก Google Gemini API');
-  }
-  return text;
+  throw new Error(`Gemini API error (${lastStatus}): ${lastErrText.slice(0, 200)}`);
 }
 
 function safeParseJson<T>(raw: string): T {

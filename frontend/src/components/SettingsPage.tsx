@@ -16,7 +16,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ darkMode, onToggleDa
     availableModels: string[];
   } | null>(null);
   const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState('gemini-3.8-flash');
+  const [model, setModel] = useState('gemini-3.5-flash-lite');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -133,7 +133,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ darkMode, onToggleDa
             onChange={(e) => setModel(e.target.value)}
             className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
           >
-            {(status?.availableModels || ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview']).map(
+            {(status?.availableModels || ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-pro-preview']).map(
               (m) => (
                 <option key={m} value={m}>
                   {m}

@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NOT NULL,
     display_name VARCHAR(120) NOT NULL,
     gemini_api_key_encrypted TEXT,
-    gemini_model VARCHAR(80) NOT NULL DEFAULT 'gemini-3.8-flash',
+    gemini_model VARCHAR(80) NOT NULL DEFAULT 'gemini-3.5-flash-lite',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
