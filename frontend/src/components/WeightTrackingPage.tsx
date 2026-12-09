@@ -63,14 +63,14 @@ export const WeightTrackingPage: React.FC = () => {
       {
         label: 'น้ำหนักจริง (kg)',
         data: series.map((s: any) => s.weightKg),
-        borderColor: '#10b981',
-        backgroundColor: '#10b981',
+        borderColor: '#4d7360',
+        backgroundColor: '#4d7360',
         tension: 0.25,
       },
       {
         label: 'ค่าเฉลี่ย 7 วัน (kg)',
         data: series.map((s: any) => s.movingAvg7d),
-        borderColor: '#6366f1',
+        borderColor: '#b4432a',
         borderDash: [5, 5],
         tension: 0.3,
       },
@@ -79,7 +79,7 @@ export const WeightTrackingPage: React.FC = () => {
             {
               label: 'เป้าหมาย (kg)',
               data: series.map(() => data.targetWeightKg),
-              borderColor: '#f59e0b',
+              borderColor: '#d9a441',
               borderDash: [2, 4],
               pointRadius: 0,
             },

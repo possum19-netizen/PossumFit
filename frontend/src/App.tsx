@@ -4,14 +4,11 @@ import {
   BookOpen,
   LayoutDashboard,
   LogOut,
-  Menu,
   Moon,
   Scale,
-  Settings,
   Sparkles,
   Sun,
   User as UserIcon,
-  X,
 } from 'lucide-react';
 import { apiRequest, clearToken, getToken } from './api/client';
 import { User } from './types';
@@ -26,20 +23,18 @@ import { SettingsPage } from './components/SettingsPage';
 import { Logo } from './components/Logo';
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'แดชบอร์ด', icon: LayoutDashboard },
+  { id: 'dashboard', label: 'ภาพรวม', icon: LayoutDashboard },
   { id: 'diary', label: 'บันทึกอาหาร', icon: BookOpen },
-  { id: 'weight', label: 'ติดตามน้ำหนัก', icon: Scale },
-  { id: 'reports', label: 'รายงานผล', icon: BarChart3 },
+  { id: 'weight', label: 'น้ำหนัก', icon: Scale },
+  { id: 'reports', label: 'รายงาน', icon: BarChart3 },
   { id: 'ai', label: 'ผู้ช่วย AI', icon: Sparkles },
   { id: 'profile', label: 'ข้อมูลส่วนตัว', icon: UserIcon },
-  { id: 'settings', label: 'ตั้งค่า', icon: Settings },
 ];
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('possumfit_dark') === 'true');
 
   useEffect(() => {
@@ -76,108 +71,91 @@ export function App() {
     return <AuthPage onSuccess={setUser} />;
   }
 
-  return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 dark:bg-slate-950">
-      {/* Mobile Topbar */}
-      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-2 font-bold text-lg">
-          <Logo className="w-7 h-7" /> PossumFit
-        </div>
-        <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2">
-          {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
-      </div>
-
-      {/* Sidebar */}
-      <aside
-        className={`${
-          mobileMenuOpen ? 'block' : 'hidden'
-        } md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-r border-slate-200/80 dark:border-slate-800 p-4 justify-between z-30`}
+  const navButton = (item: (typeof NAV_ITEMS)[number]) => {
+    const Icon = item.icon;
+    const active = activeTab === item.id;
+    return (
+      <button
+        key={item.id}
+        onClick={() => setActiveTab(item.id)}
+        aria-current={active ? 'page' : undefined}
+        className={`shrink-0 flex items-center gap-2 px-4 py-2 rounded-full text-sm transition ${
+          active
+            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-sm'
+            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+        }`}
       >
-        <div>
-          <div className="hidden md:flex items-center gap-3 px-2 py-3 mb-5">
-            <Logo className="w-10 h-10" />
-            <div>
-              <div className="font-bold text-lg tracking-tight leading-tight">PossumFit</div>
-              <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                Health & Nutrition Tracker
-              </div>
-            </div>
-          </div>
+        <Icon className="w-4 h-4" />
+        {item.label}
+      </button>
+    );
+  };
 
-          <nav className="space-y-1.5">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                    active
-                      ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/25'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/80'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  {item.label}
-                </button>
-              );
-            })}
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+      <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          <button onClick={() => setActiveTab('dashboard')} className="flex items-center gap-2.5 shrink-0">
+            <Logo className="w-9 h-9" />
+            <span className="font-serif font-bold text-xl tracking-tight">PossumFit</span>
+          </button>
+
+          <nav className="hidden lg:flex items-center gap-1 p-1 rounded-full bg-slate-100 dark:bg-slate-800/70">
+            {NAV_ITEMS.map(navButton)}
           </nav>
-        </div>
 
-        <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
-          <div className="flex items-center gap-2.5 px-2">
-            <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 flex items-center justify-center text-xs font-bold shrink-0">
-              {user.displayName.slice(0, 1).toUpperCase()}
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-semibold truncate text-slate-800 dark:text-slate-200">
-                {user.displayName}
-              </div>
-              <div className="text-[10px] text-slate-400 truncate">{user.email}</div>
-            </div>
-          </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => setDarkMode(!darkMode)}
-              className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-1.5 text-xs font-medium transition"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              aria-label={darkMode ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
             >
-              {darkMode ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
-              {darkMode ? 'Light' : 'Dark'}
+              {darkMode ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5" />}
+            </button>
+            <button
+              onClick={() => setActiveTab('settings')}
+              className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm transition ${
+                activeTab === 'settings'
+                  ? 'bg-emerald-600 text-white ring-4 ring-emerald-600/20'
+                  : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-100 hover:ring-4 hover:ring-slate-200 dark:hover:ring-slate-700'
+              }`}
+              aria-label={`ตั้งค่าบัญชีของ ${user.displayName}`}
+              title={`${user.displayName} · ${user.email}`}
+            >
+              {user.displayName.slice(0, 1).toUpperCase()}
             </button>
             <button
               onClick={handleLogout}
-              className="flex-1 py-2 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center gap-1.5 text-xs font-medium transition"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
+              aria-label="ออกจากระบบ"
+              title="ออกจากระบบ"
             >
-              <LogOut className="w-3.5 h-3.5" /> ออก
+              <LogOut className="w-5 h-5" />
             </button>
           </div>
         </div>
-      </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 md:pl-64">
-        <div className="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
-          {activeTab === 'dashboard' && <DashboardPage onNavigate={setActiveTab} />}
-          {activeTab === 'diary' && <FoodDiaryPage />}
-          {activeTab === 'weight' && <WeightTrackingPage />}
-          {activeTab === 'reports' && <ReportsPage />}
-          {activeTab === 'ai' && <AiAssistantPage onNavigate={setActiveTab} />}
-          {activeTab === 'profile' && <ProfilePage />}
-          {activeTab === 'settings' && (
-            <SettingsPage
-              user={user}
-              onUserUpdated={setUser}
-              darkMode={darkMode}
-              onToggleDark={() => setDarkMode(!darkMode)}
-            />
-          )}
-        </div>
+        {/* Tab bar for smaller screens: scrolls horizontally */}
+        <nav className="lg:hidden no-scrollbar overflow-x-auto border-t border-slate-200/70 dark:border-slate-800">
+          <div className="flex gap-1 px-3 py-2 w-max">{NAV_ITEMS.map(navButton)}</div>
+        </nav>
+      </header>
+
+      <main className="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
+        {activeTab === 'dashboard' && <DashboardPage user={user} onNavigate={setActiveTab} />}
+        {activeTab === 'diary' && <FoodDiaryPage />}
+        {activeTab === 'weight' && <WeightTrackingPage />}
+        {activeTab === 'reports' && <ReportsPage />}
+        {activeTab === 'ai' && <AiAssistantPage onNavigate={setActiveTab} />}
+        {activeTab === 'profile' && <ProfilePage />}
+        {activeTab === 'settings' && (
+          <SettingsPage
+            user={user}
+            onUserUpdated={setUser}
+            darkMode={darkMode}
+            onToggleDark={() => setDarkMode(!darkMode)}
+          />
+        )}
       </main>
     </div>
   );

@@ -30,7 +30,7 @@ export const ReportsPage: React.FC = () => {
       {
         label: 'แคลอรี่ที่กิน (kcal)',
         data: report.dailySeries.map((d: any) => d.calories),
-        backgroundColor: '#10b981',
+        backgroundColor: '#4d7360',
         borderRadius: 6,
       },
     ],
