@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: possumfit-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: possumfit
+      POSTGRES_PASSWORD: possumfit_secret
+      POSTGRES_DB: possumfit
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U possumfit -d possumfit']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: possumfit-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      DATABASE_URL: postgresql://possumfit:possumfit_secret@postgres:5432/possumfit
+      JWT_SECRET: ${JWT_SECRET:-change-this-jwt-secret-in-production-32chars}
+      ENCRYPTION_SECRET: ${ENCRYPTION_SECRET:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      CORS_ORIGIN: http://localhost:5173,http://localhost:8080
+      GEMINI_DEFAULT_MODEL: gemini-2.5-flash
+      GEMINI_SYSTEM_API_KEY: ${GEMINI_SYSTEM_API_KEY:-}
+    ports:
+      - '4000:4000'
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: possumfit-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - '8080:80'
+
+volumes:
+  pgdata:

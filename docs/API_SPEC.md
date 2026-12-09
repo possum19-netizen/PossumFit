@@ -1,0 +1,50 @@
+# PossumFit REST API Specification
+
+Base URL: `/api`  
+Authentication: `Authorization: Bearer <JWT_TOKEN>` (required on all endpoints except `/health`, `/auth/register`, `/auth/login`).
+
+## Health
+- `GET /api/health` — Returns `{ status: "ok", service: "possumfit-backend" }`
+
+## Authentication
+- `POST /api/auth/register` — Body: `{ email, password, displayName }` -> `201 { token, user }`
+- `POST /api/auth/login` — Body: `{ email, password }` -> `200 { token, user }`
+- `GET /api/auth/me` — Returns current authenticated user profile summary.
+
+## Profile & TDEE
+- `GET /api/profile` — Returns `{ profile, calculation, bmi }`
+- `PUT /api/profile` — Updates personal profile, validates macro sum = 100%, recalculates BMR (Mifflin-St Jeor), TDEE, Target Calories, Macros, and safety warnings.
+
+## Foods & Favorites
+- `GET /api/foods?q=<query>` — Search public database + user's custom foods.
+- `POST /api/foods` — Create a custom food item (`data_source = "user"`).
+- `GET /api/foods/favorites` — List user's favorite foods.
+- `POST /api/foods/favorites` — Save a food item to favorites.
+- `DELETE /api/foods/favorites/:id` — Remove favorite.
+
+## Food Diary & Daily Metrics
+- `GET /api/diary?date=YYYY-MM-DD` — Returns logs, macro totals, water & activity metrics, targets, actual deficit, and daily balance score/alerts.
+- `POST /api/diary` — Log a meal item (`breakfast | lunch | dinner | snack | beverage`) with `dataSource` (`database | user | ai`) and `confidenceLevel` (`high | medium | low`).
+- `PUT /api/diary/:id` — Update a food log entry.
+- `DELETE /api/diary/:id` — Delete a food log entry.
+- `POST /api/diary/copy` — Body: `{ fromDate, toDate }` — Copy all food logs from another date.
+- `PUT /api/diary/daily-metrics` — Body: `{ logDate, waterMl?, activityCaloriesBurned? }`
+
+## Weight Tracking
+- `GET /api/weight` — Returns weight logs, 7-day rolling average series, weekly rate trend, BMI, and TDEE delta.
+- `POST /api/weight` — Upsert weight log for a date (`{ logDate, weightKg, note? }`) and sync latest weight to profile.
+- `DELETE /api/weight/:id` — Delete a weight log.
+
+## Reports
+- `GET /api/reports?period=weekly|monthly&endDate=YYYY-MM-DD` — Returns calorie/macro averages, adherence counts (on target / over / under), consistency %, weight start vs latest, estimated deficit, strengths, and improvements.
+
+## Google Gemini AI Integration (Rate Limited)
+- `POST /api/ai/analyze-text` — Body: `{ text }` -> Structured Thai food nutrition estimate with margin of error & assumptions.
+- `POST /api/ai/analyze-image` — `multipart/form-data` (`image` max 5MB JPEG/PNG/WebP, optional `note`) -> Food analysis with uncertainty & calorie range.
+- `POST /api/ai/chat` — Body: `{ question, date? }` -> AI Nutrition Assistant grounded in real user DB data.
+- `GET /api/ai/history` — Recent AI chat history.
+
+## Settings
+- `GET /api/settings/ai` — Returns `{ hasUserKey, hasSystemKey, maskedKey, model, availableModels }` (never returns raw key).
+- `PUT /api/settings/ai` — Encrypts and saves user Gemini API key (AES-256-GCM) and/or model.
+- `DELETE /api/settings/ai` — Removes user's stored Gemini API key.
