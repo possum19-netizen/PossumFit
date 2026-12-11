@@ -29,7 +29,7 @@ type DayStatus = 'on' | 'over' | 'under';
 
 const STATUS: Record<DayStatus, { label: string; color: string; dot: string; text: string }> = {
   on: { label: 'อยู่ในเป้า', color: '#5b8a6b', dot: 'bg-emerald-500', text: 'text-emerald-700 dark:text-emerald-300' },
-  over: { label: 'กินเกินเป้า', color: '#cc5a3c', dot: 'bg-indigo-500', text: 'text-indigo-600 dark:text-indigo-300' },
+  over: { label: 'กินเกินเป้า', color: '#dc2626', dot: 'bg-red-600', text: 'text-red-600 dark:text-red-400' },
   under: { label: 'กินน้อยกว่าเป้า', color: '#d9a441', dot: 'bg-[#d9a441]', text: 'text-amber-700 dark:text-amber-300' },
 };
 
@@ -99,6 +99,9 @@ export const ReportsPage: React.FC = () => {
   const byDate = new Map<string, any>(report.dailySeries.map((d: any) => [d.date, d]));
   const days = dateRange(report.startDate, report.endDate);
   const values = days.map((d) => byDate.get(d)?.calories ?? null);
+  const overDays = days
+    .map((d, i) => ({ date: d, kcal: values[i] }))
+    .filter((d): d is { date: string; kcal: number } => d.kcal != null && statusOf(d.kcal, target) === 'over');
   const chartData = {
     labels: days.map((d) => thaiDate(d)),
     datasets: [
@@ -283,6 +286,28 @@ export const ReportsPage: React.FC = () => {
           </div>
         ) : (
           <p className="text-sm text-slate-400 py-10 text-center">ยังไม่มีข้อมูลการบันทึกอาหารในช่วงนี้</p>
+        )}
+        {hasData && (
+          <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+            <h3 className="text-sm font-semibold text-red-600 dark:text-red-400 mb-2">
+              วันที่กินเกินเป้า ({overDays.length} วัน)
+            </h3>
+            {overDays.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {overDays.map((d) => (
+                  <span
+                    key={d.date}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300"
+                  >
+                    <b>{thaiDate(d.date)}</b>
+                    {d.kcal.toLocaleString()} kcal (+{(d.kcal - target).toLocaleString()})
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-emerald-700 dark:text-emerald-300">ไม่มีวันที่กินเกินเป้าเลย เยี่ยมมาก!</p>
+            )}
+          </div>
         )}
       </div>
 
