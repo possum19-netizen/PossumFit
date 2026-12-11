@@ -276,7 +276,36 @@
           AI</button>
       </div>
       <div id="m-ai-img" class="hidden space-y-2">
-        <input id="m-img-file" type="file" accept="image/*" class="text-sm" />
+        <input id="m-img-file" type="file" accept="image/*" class="hidden" onchange="onImgPicked(this)" />
+        <input id="m-img-camera" type="file" accept="image/*" capture="environment" class="hidden"
+          onchange="onImgPicked(this)" />
+        <div id="m-img-buttons" class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="openImgCamera()"
+            class="py-4 rounded-xl border-2 border-dashed border-purple-300 bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 text-sm font-semibold">📷
+            ถ่ายรูป</button>
+          <button type="button" onclick="document.getElementById('m-img-file').click()"
+            class="py-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold">🖼️
+            เลือกจากคลังรูป</button>
+        </div>
+        <div id="m-img-webcam" class="hidden space-y-2">
+          <video id="m-img-video" playsinline muted class="w-full max-h-72 rounded-xl bg-black object-contain"></video>
+          <div class="flex gap-2">
+            <button type="button" onclick="snapImgWebcam()"
+              class="flex-1 py-2 rounded-xl bg-purple-600 text-white text-sm font-semibold">📷 ถ่ายรูป</button>
+            <button type="button" onclick="stopImgWebcam()"
+              class="px-4 py-2 rounded-xl border dark:border-slate-700 text-sm">ยกเลิก</button>
+          </div>
+        </div>
+        <div id="m-img-preview-wrap" class="hidden relative">
+          <img id="m-img-preview" alt="รูปอาหาร"
+            class="w-full max-h-72 rounded-xl object-contain bg-slate-100 dark:bg-slate-800" />
+          <div class="absolute top-2 right-2 flex gap-1">
+            <button type="button" onclick="openImgCamera()" title="ถ่ายใหม่"
+              class="px-2 py-1 rounded-full bg-white/90 dark:bg-slate-900/90 shadow text-xs">🔄</button>
+            <button type="button" onclick="setImgFile(null)" title="ลบรูป"
+              class="px-2 py-1 rounded-full bg-white/90 dark:bg-slate-900/90 shadow text-xs">✕</button>
+          </div>
+        </div>
         <button onclick="runImgAI()" class="px-4 py-2 rounded-xl bg-purple-600 text-white text-sm">วิเคราะห์รูปภาพด้วย
           AI</button>
       </div>
@@ -403,8 +432,15 @@
     function closeModal() {
       document.getElementById('food-modal').classList.add('hidden');
       document.getElementById('food-modal').classList.remove('flex');
+      if (imgWebcamStream) stopImgWebcam();
+      setImgFile(null);
+      document.getElementById('m-text-input').value = '';
+      document.getElementById('m-ai-preview').classList.add('hidden');
+      document.getElementById('m-ai-preview').innerHTML = '';
+      lastAiResult = null;
     }
     function switchModalTab(t) {
+      if (imgWebcamStream) stopImgWebcam();
       ['m-db', 'm-ai-text', 'm-ai-img'].forEach(id => document.getElementById(id).classList.add('hidden'));
       document.getElementById('m-' + (t === 'db' ? 'db' : t === 'ai_text' ? 'ai-text' : 'ai-img')).classList.remove('hidden');
     }
@@ -436,8 +472,68 @@
       google.script.run.withSuccessHandler(showAiPreview).withFailureHandler(e => alert(e.message)).analyzeFoodTextAI(txt);
     }
 
+    let selectedImgFile = null;
+    let imgPreviewUrl = null;
+    let imgWebcamStream = null;
+
+    function setImgFile(file) {
+      selectedImgFile = file;
+      if (imgPreviewUrl) URL.revokeObjectURL(imgPreviewUrl);
+      imgPreviewUrl = file ? URL.createObjectURL(file) : null;
+      document.getElementById('m-img-preview').src = imgPreviewUrl || '';
+      document.getElementById('m-img-preview-wrap').classList.toggle('hidden', !file);
+      document.getElementById('m-img-buttons').classList.toggle('hidden', !!file);
+    }
+
+    function onImgPicked(input) {
+      if (input.files[0]) setImgFile(input.files[0]);
+      input.value = '';
+    }
+
+    async function openImgCamera() {
+      const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      if (isTouch || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        document.getElementById('m-img-camera').click();
+        return;
+      }
+      try {
+        imgWebcamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        const video = document.getElementById('m-img-video');
+        video.srcObject = imgWebcamStream;
+        video.play().catch(() => { });
+        document.getElementById('m-img-webcam').classList.remove('hidden');
+        document.getElementById('m-img-buttons').classList.add('hidden');
+        document.getElementById('m-img-preview-wrap').classList.add('hidden');
+      } catch (e) {
+        // No webcam or permission denied: fall back to the file picker.
+        alert('ไม่สามารถเปิดกล้องได้ กรุณาอนุญาตการใช้กล้องหรือเลือกรูปจากเครื่องแทน');
+        document.getElementById('m-img-camera').click();
+      }
+    }
+
+    function stopImgWebcam() {
+      if (imgWebcamStream) imgWebcamStream.getTracks().forEach(t => t.stop());
+      imgWebcamStream = null;
+      document.getElementById('m-img-webcam').classList.add('hidden');
+      setImgFile(selectedImgFile);
+    }
+
+    function snapImgWebcam() {
+      const video = document.getElementById('m-img-video');
+      if (!video.videoWidth) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      canvas.toBlob(blob => {
+        if (!blob) return;
+        selectedImgFile = new File([blob], 'food-' + Date.now() + '.jpg', { type: 'image/jpeg' });
+        stopImgWebcam();
+      }, 'image/jpeg', 0.9);
+    }
+
     function runImgAI() {
-      const file = document.getElementById('m-img-file').files[0];
+      const file = selectedImgFile;
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {

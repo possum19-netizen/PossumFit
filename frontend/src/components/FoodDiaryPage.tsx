@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest } from '../api/client';
+import { FoodImagePicker } from './FoodImagePicker';
 import { DiaryResponse, FoodLogItem, MealType } from '../types';
 
 const MEALS: Array<{ id: MealType; label: string }> = [
@@ -104,6 +105,10 @@ export const FoodDiaryPage: React.FC = () => {
     setModalTab('search');
     setSelectedFood(null);
     setAiResult(null);
+    setAiText('');
+    setImageFile(null);
+    setImageNote('');
+    setError('');
     setModalOpen(true);
     loadFoods('');
     loadFavorites();
@@ -745,14 +750,13 @@ export const FoodDiaryPage: React.FC = () => {
             {/* AI Image */}
             {modalTab === 'ai_image' && (
               <div className="space-y-3">
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => {
-                    setImageFile(e.target.files?.[0] || null);
+                <FoodImagePicker
+                  file={imageFile}
+                  onChange={(f) => {
+                    setImageFile(f);
                     setError('');
                   }}
-                  className="w-full text-sm file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-purple-50 file:text-purple-700 dark:file:bg-purple-950/50 dark:file:text-purple-300"
+                  onError={setError}
                 />
                 <input
                   type="text"
