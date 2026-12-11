@@ -105,8 +105,15 @@
             <div id="w-stats" class="text-xs text-slate-500 pt-2 space-y-1"></div>
           </form>
           <div
-            class="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800">
-            <canvas id="weightChart"></canvas>
+            class="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h3 class="font-semibold">กราฟแนวโน้มน้ำหนัก</h3>
+              <div id="w-views" class="flex rounded-full bg-slate-100 dark:bg-slate-800 p-1"></div>
+            </div>
+            <div id="w-ranges" class="flex flex-wrap gap-1 rounded-2xl bg-slate-100 dark:bg-slate-800 p-1 w-fit"></div>
+            <div id="w-range-stats" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"></div>
+            <div id="w-chart-wrap" class="h-72"><canvas id="weightChart"></canvas></div>
+            <p id="w-chart-empty" class="hidden text-sm text-slate-400 py-12 text-center"></p>
           </div>
         </div>
       </section>
@@ -590,24 +597,165 @@
       });
     }
 
+    // Weight chart: same ranges and groupings as the main app.
+    const W_RANGES = [
+      { id: '1w', label: '7 วัน', days: 7, view: 'day' },
+      { id: '1m', label: '1 เดือน', days: 30, view: 'day' },
+      { id: '3m', label: '3 เดือน', days: 90, view: 'week' },
+      { id: '6m', label: '6 เดือน', days: 182, view: 'week' },
+      { id: '1y', label: '1 ปี', days: 365, view: 'month' },
+      { id: 'all', label: 'ทั้งหมด', days: null, view: 'month' },
+    ];
+    const W_VIEWS = [
+      { id: 'day', label: 'รายวัน' },
+      { id: 'week', label: 'รายสัปดาห์' },
+      { id: 'month', label: 'รายเดือน' },
+    ];
+    let wRange = '3m';
+    let wView = 'week';
+    let wData = null;
+
+    const wIso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const wWeekStart = iso => { // Monday of the week
+      const d = new Date(iso + 'T00:00:00');
+      d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      return wIso(d);
+    };
+    const wThaiDate = iso => new Date(iso + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+    const wPill = active => 'px-3 py-1.5 rounded-full text-xs font-medium transition ' +
+      (active ? 'bg-white dark:bg-slate-700 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300');
+
+    // Picking a range also picks a sensible grouping; the user can still change it afterwards.
+    function setWeightRange(id) {
+      wRange = id;
+      wView = W_RANGES.find(r => r.id === id).view;
+      renderWeightChart();
+    }
+    function setWeightView(id) {
+      wView = id;
+      renderWeightChart();
+    }
+
     function loadWeight() {
       google.script.run.withSuccessHandler(res => {
+        wData = res;
         document.getElementById('w-stats').innerHTML = `
           <div>ล่าสุด: <b>${res.latestWeight ?? '-'} kg</b> | เฉลี่ย 7 วัน: <b>${res.latest7dAvg ?? '-'} kg</b></div>
           <div>BMI: <b>${res.bmi.bmi}</b> (${res.bmi.category})</div>
         `;
-        if (weightChart) weightChart.destroy();
-        weightChart = new Chart(document.getElementById('weightChart'), {
-          type: 'line',
-          data: {
-            labels: res.series.map(s => s.logDate),
-            datasets: [
-              { label: 'น้ำหนัก (kg)', data: res.series.map(s => s.weightKg), borderColor: '#10b981' },
-              { label: 'เฉลี่ย 7 วัน', data: res.series.map(s => s.movingAvg7d), borderColor: '#6366f1', borderDash: [5, 5] }
-            ]
-          }
-        });
+        renderWeightChart();
       }).getWeightData();
+    }
+
+    function renderWeightChart() {
+      document.getElementById('w-views').innerHTML = W_VIEWS.map(v =>
+        `<button type="button" onclick="setWeightView('${v.id}')" class="${wPill(wView === v.id)}">${v.label}</button>`).join('');
+      document.getElementById('w-ranges').innerHTML = W_RANGES.map(r =>
+        `<button type="button" onclick="setWeightRange('${r.id}')" class="${wPill(wRange === r.id)}">${r.label}</button>`).join('');
+      if (!wData) return;
+
+      // Keep only the chosen range, counted back from today.
+      const range = W_RANGES.find(r => r.id === wRange);
+      let cutoff = '';
+      if (range.days != null) {
+        const d = new Date();
+        d.setDate(d.getDate() - (range.days - 1));
+        cutoff = wIso(d);
+      }
+      const allSeries = wData.series || [];
+      const series = allSeries.filter(s => String(s.logDate) >= cutoff);
+
+      // Group into days, weeks or months, averaging each group.
+      const map = new Map();
+      series.forEach(s => {
+        const key = wView === 'day' ? s.logDate : wView === 'week' ? wWeekStart(s.logDate) : String(s.logDate).slice(0, 7);
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(s.weightKg);
+      });
+      const groups = [...map.entries()].map(([key, ws]) => ({
+        key,
+        avg: Math.round((ws.reduce((a, b) => a + b, 0) / ws.length) * 10) / 10,
+        min: Math.min(...ws),
+        max: Math.max(...ws),
+        count: ws.length,
+      }));
+      const groupLabel = key => wView === 'month'
+        ? new Date(key + '-01T00:00:00').toLocaleDateString('th-TH', { month: 'short', year: '2-digit' })
+        : wView === 'week' ? 'สัปดาห์ ' + wThaiDate(key) : wThaiDate(key);
+
+      // Range summary
+      const statsEl = document.getElementById('w-range-stats');
+      if (series.length) {
+        const ws = series.map(s => s.weightKg);
+        const first = ws[0], last = ws[ws.length - 1];
+        const change = Math.round((last - first) * 10) / 10;
+        const box = (label, value, cls) =>
+          `<div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2.5"><p class="text-xs text-slate-500">${label}</p><p class="font-bold ${cls || ''}">${value}</p></div>`;
+        statsEl.innerHTML =
+          box('เปลี่ยนไป', (change > 0 ? '+' : '') + change + ' kg', change < 0 ? 'text-emerald-600' : change > 0 ? 'text-orange-600' : '') +
+          box('เริ่ม → ล่าสุด', first + ' → ' + last) +
+          box('ต่ำสุด', Math.min(...ws) + ' kg') +
+          box('สูงสุด', Math.max(...ws) + ' kg');
+      } else {
+        statsEl.innerHTML = '';
+      }
+
+      if (weightChart) weightChart.destroy();
+      weightChart = null;
+      const hasData = groups.length > 0;
+      document.getElementById('w-chart-wrap').classList.toggle('hidden', !hasData);
+      const emptyEl = document.getElementById('w-chart-empty');
+      emptyEl.classList.toggle('hidden', hasData);
+      emptyEl.textContent = allSeries.length ? 'ไม่มีข้อมูลน้ำหนักในช่วงเวลานี้ ลองเลือกช่วงที่ยาวขึ้น' : 'ยังไม่มีข้อมูลน้ำหนักสำหรับแสดงกราฟ';
+      if (!hasData) return;
+
+      const datasets = [{
+        label: wView === 'day' ? 'น้ำหนักจริง (kg)' : wView === 'week' ? 'เฉลี่ยรายสัปดาห์ (kg)' : 'เฉลี่ยรายเดือน (kg)',
+        data: groups.map(g => g.avg),
+        borderColor: '#10b981',
+        backgroundColor: '#10b981',
+        pointRadius: groups.length > 60 ? 0 : 3,
+        tension: 0.25,
+      }];
+      // The 7-day moving average only makes sense next to daily points.
+      if (wView === 'day') {
+        datasets.push({
+          label: 'ค่าเฉลี่ย 7 วัน (kg)', data: series.map(s => s.movingAvg7d),
+          borderColor: '#e07a5f', backgroundColor: '#e07a5f', borderDash: [5, 5], pointRadius: 0, tension: 0.3,
+        });
+      }
+      if (wData.targetWeightKg) {
+        datasets.push({
+          label: 'เป้าหมาย (kg)', data: groups.map(() => wData.targetWeightKg),
+          borderColor: '#d9a441', backgroundColor: '#d9a441', borderDash: [2, 4], pointRadius: 0,
+        });
+      }
+
+      weightChart = new Chart(document.getElementById('weightChart'), {
+        type: 'line',
+        data: { labels: groups.map(g => groupLabel(g.key)), datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, usePointStyle: true } },
+            tooltip: {
+              callbacks: {
+                afterBody: items => {
+                  const g = groups[items[0] ? items[0].dataIndex : -1];
+                  if (!g || wView === 'day') return '';
+                  return `ต่ำสุด ${g.min} – สูงสุด ${g.max} kg (ชั่ง ${g.count} ครั้ง)`;
+                },
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+            y: { ticks: { callback: v => v + ' kg' } },
+          },
+        },
+      });
     }
 
     function submitWeight(e) {
