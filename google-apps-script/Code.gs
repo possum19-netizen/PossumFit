@@ -499,14 +499,43 @@ function getReport(period) {
   const dailySeries = Object.values(byDay).sort((a, b) => a.date.localeCompare(b.date));
   const count = dailySeries.length;
   const avgCalories = count ? Math.round(dailySeries.reduce((s, d) => s + d.calories, 0) / count) : 0;
-  const avgProteinG = count ? Math.round((dailySeries.reduce((s, d) => s + d.proteinG, 0) / count) * 10) / 10 : 0;
+  const avgOf_ = (key) => (count ? Math.round((dailySeries.reduce((s, d) => s + d[key], 0) / count) * 10) / 10 : 0);
+  const avgProteinG = avgOf_('proteinG');
+  const avgCarbsG = avgOf_('carbsG');
+  const avgFatG = avgOf_('fatG');
 
   let onTarget = 0, over = 0, under = 0;
   dailySeries.forEach((d) => {
+    d.calories = Math.round(d.calories);
     if (d.calories > calculation.targetCalories * 1.1) over++;
     else if (d.calories < calculation.targetCalories * 0.85) under++;
     else onTarget++;
   });
+
+  const weights = sheetToObjects_(ss.getSheetByName('WeightLogs'))
+    .filter((w) => w.log_date >= startStr && w.log_date <= endStr)
+    .sort((a, b) => String(a.log_date).localeCompare(String(b.log_date)));
+  const startWeight = weights.length ? Number(weights[0].weight_kg) : null;
+  const latestWeight = weights.length ? Number(weights[weights.length - 1].weight_kg) : null;
+
+  const consistencyPct = Math.round((count / days) * 100);
+  const strengths = [];
+  const improvements = [];
+  if (consistencyPct >= 70) {
+    strengths.push('บันทึกอาหารสม่ำเสมอ ' + count + ' จาก ' + days + ' วัน (' + consistencyPct + '%)');
+  } else {
+    improvements.push('บันทึกอาหารเพียง ' + count + ' จาก ' + days + ' วัน ควรบันทึกให้ต่อเนื่องมากขึ้นเพื่อความแม่นยำ');
+  }
+  if (count > 0 && onTarget >= Math.ceil(count * 0.6)) {
+    strengths.push('คุมพลังงานอยู่ในเป้าหมายได้ดี (' + onTarget + ' วัน)');
+  } else if (over > 0) {
+    improvements.push('มีวันที่พลังงานเกินเป้าหมาย ' + over + ' วัน ลองวางแผนมื้อล่วงหน้า');
+  }
+  if (avgProteinG >= 80) {
+    strengths.push('ได้รับโปรตีนเฉลี่ย ' + avgProteinG + ' g/วัน ช่วยรักษามวลกล้ามเนื้อ');
+  } else if (count > 0) {
+    improvements.push('โปรตีนเฉลี่ย ' + avgProteinG + ' g/วัน ยังค่อนข้างน้อย ควรเพิ่มอกไก่ ไข่ ปลา หรือเต้าหู้');
+  }
 
   return {
     period,
@@ -514,13 +543,19 @@ function getReport(period) {
     endDate: endStr,
     daysTotal: days,
     daysLogged: count,
-    consistencyPct: Math.round((count / days) * 100),
+    consistencyPct,
     targetCalories: calculation.targetCalories,
+    tdee: Math.round(calculation.tdee),
     avgCalories,
     avgProteinG,
+    avgCarbsG,
+    avgFatG,
     estimatedDailyDeficit: count ? Math.round(calculation.tdee - avgCalories) : 0,
     adherence: { onTarget, over, under },
+    weight: { startWeight, latestWeight },
     dailySeries,
+    strengths,
+    improvements,
   };
 }
 

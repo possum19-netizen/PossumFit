@@ -113,18 +113,44 @@
 
       <!-- REPORTS -->
       <section id="tab-reports" class="tab-panel hidden space-y-6">
-        <div class="flex items-center justify-between">
-          <h2 class="text-2xl font-bold">รายงานสรุปผล</h2>
-          <div class="flex gap-2">
-            <button onclick="loadReport('weekly')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-sm">7
-              วัน</button>
-            <button onclick="loadReport('monthly')"
-              class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm">30 วัน</button>
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 class="text-3xl font-bold">รายงานของคุณ</h2>
+            <p id="r-range" class="text-sm text-slate-500 dark:text-slate-400 mt-1"></p>
+          </div>
+          <div class="flex rounded-full bg-slate-100 dark:bg-slate-800 p-1 text-sm font-medium">
+            <button id="r-btn-weekly" onclick="loadReport('weekly')" class="px-4 py-1.5 rounded-full">7 วัน</button>
+            <button id="r-btn-monthly" onclick="loadReport('monthly')" class="px-4 py-1.5 rounded-full">30 วัน</button>
           </div>
         </div>
-        <div id="report-summary" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
-        <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800">
-          <canvas id="reportChart"></canvas>
+        <div id="r-loading" class="p-8 text-center text-slate-500">กำลังสรุปรายงาน...</div>
+        <div id="r-body" class="hidden space-y-6">
+          <!-- Headline -->
+          <div id="r-headline"
+            class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex flex-wrap items-center gap-6">
+          </div>
+          <!-- Three stats -->
+          <div id="r-stats" class="grid grid-cols-1 sm:grid-cols-3 gap-4"></div>
+          <!-- Daily chart -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h3 class="text-xl font-bold">แคลอรี่แต่ละวัน</h3>
+              <div id="r-legend" class="flex flex-wrap gap-3 text-xs"></div>
+            </div>
+            <div id="r-chart-wrap" class="h-64"><canvas id="reportChart"></canvas></div>
+            <p id="r-chart-empty" class="hidden text-sm text-slate-400 py-10 text-center">ยังไม่มีข้อมูลการบันทึกอาหารในช่วงนี้</p>
+            <div id="r-over" class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800"></div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
+              <h3 class="text-xl font-bold">พลังงานมาจากอะไร</h3>
+              <div id="r-macros"></div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
+              <h3 class="text-xl font-bold">สรุปสั้น ๆ</h3>
+              <div id="r-takeaways" class="space-y-3"></div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -593,20 +619,178 @@
       );
     }
 
+    // Same colors and thresholds as the main app's reports page.
+    const R_STATUS = {
+      on: { label: 'อยู่ในเป้า', color: '#10b981', text: 'text-emerald-700 dark:text-emerald-300' },
+      over: { label: 'กินเกินเป้า', color: '#dc2626', text: 'text-red-600 dark:text-red-400' },
+      under: { label: 'กินน้อยกว่าเป้า', color: '#d9a441', text: 'text-amber-700 dark:text-amber-300' },
+    };
+    const rStatusOf = (kcal, target) => (kcal > target * 1.1 ? 'over' : kcal < target * 0.85 ? 'under' : 'on');
+    const rThaiDate = (iso, withYear) => new Date(iso + 'T00:00:00').toLocaleDateString('th-TH',
+      withYear ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
+    const rNum = n => Number(n).toLocaleString();
+    const rEsc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const rDot = color => `<span class="inline-block w-2.5 h-2.5 rounded-full" style="background:${color}"></span>`;
+    const rCard = 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5';
+
+    function rDateRange(start, end) {
+      const out = [];
+      const d = new Date(start + 'T00:00:00');
+      const last = new Date(end + 'T00:00:00');
+      while (d <= last) {
+        out.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+        d.setDate(d.getDate() + 1);
+      }
+      return out;
+    }
+
     function loadReport(period) {
-      google.script.run.withSuccessHandler(r => {
-        document.getElementById('report-summary').innerHTML = `
-          <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border dark:border-slate-800"><div class="text-xs text-slate-500">เฉลี่ย/วัน</div><div class="text-xl font-bold">${r.avgCalories} kcal</div></div>
-          <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border dark:border-slate-800"><div class="text-xs text-slate-500">โปรตีนเฉลี่ย</div><div class="text-xl font-bold">${r.avgProteinG} g</div></div>
-          <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border dark:border-slate-800"><div class="text-xs text-slate-500">ความสม่ำเสมอ</div><div class="text-xl font-bold">${r.consistencyPct}%</div></div>
-          <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border dark:border-slate-800"><div class="text-xs text-slate-500">ตามเป้า/เกิน/ต่ำ</div><div class="text-xl font-bold">${r.adherence.onTarget}/${r.adherence.over}/${r.adherence.under}</div></div>
-        `;
-        if (reportChart) reportChart.destroy();
+      ['weekly', 'monthly'].forEach(p => {
+        document.getElementById('r-btn-' + p).className = 'px-4 py-1.5 rounded-full transition ' +
+          (p === period ? 'bg-white dark:bg-slate-700 shadow-sm' : 'text-slate-500');
+      });
+      google.script.run
+        .withSuccessHandler(renderReport)
+        .withFailureHandler(e => {
+          document.getElementById('r-loading').classList.remove('hidden');
+          document.getElementById('r-loading').textContent = 'โหลดรายงานไม่สำเร็จ: ' + e.message;
+        })
+        .getReport(period);
+    }
+
+    function renderReport(r) {
+      document.getElementById('r-loading').classList.add('hidden');
+      document.getElementById('r-body').classList.remove('hidden');
+      document.getElementById('r-range').textContent = rThaiDate(r.startDate) + ' – ' + rThaiDate(r.endDate, true);
+
+      const target = Math.round(r.targetCalories);
+      const avg = r.avgCalories;
+      const hasData = r.daysLogged > 0;
+
+      // Headline
+      const st = R_STATUS[rStatusOf(avg, target)];
+      const diffText = rStatusOf(avg, target) === 'on'
+        ? ' — ทำได้ดีมาก!'
+        : ` — ${avg > target ? 'สูงกว่า' : 'ต่ำกว่า'}เป้าประมาณ ${rNum(Math.abs(avg - target))} kcal`;
+      document.getElementById('r-headline').innerHTML = hasData ? `
+        <div>
+          <p class="text-sm text-slate-500">โดยเฉลี่ยคุณกินวันละ</p>
+          <p class="text-5xl font-bold mt-1">${rNum(avg)} <span class="text-xl font-normal text-slate-500">kcal</span></p>
+        </div>
+        <div class="flex-1 min-w-[14rem]">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-semibold bg-slate-50 dark:bg-slate-800 ${st.text}">
+            ${rDot(st.color)} ${st.label}</span>
+          <p class="text-sm text-slate-600 dark:text-slate-300 mt-2">เป้าหมายของคุณคือ ${rNum(target)} kcal/วัน${diffText}</p>
+        </div>`
+        : '<p class="text-slate-500">ยังไม่มีการบันทึกอาหารในช่วงนี้ ลองบันทึกมื้ออาหารในไดอารี่ก่อนนะ</p>';
+
+      // Three stats
+      const { startWeight, latestWeight } = r.weight;
+      const wChange = startWeight != null && latestWeight != null ? Math.round((latestWeight - startWeight) * 10) / 10 : null;
+      const deficit = r.estimatedDailyDeficit;
+      document.getElementById('r-stats').innerHTML = `
+        <div class="${rCard}">
+          <div class="text-sm text-slate-500">📅 บันทึกอาหาร</div>
+          <p class="text-2xl font-bold mt-2">${r.daysLogged} <span class="text-base font-normal text-slate-500">จาก ${r.daysTotal} วัน</span></p>
+          <div class="h-2 mt-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div class="h-full bg-emerald-500 rounded-full" style="width:${Math.min(100, r.consistencyPct)}%"></div>
+          </div>
+        </div>
+        <div class="${rCard}">
+          <div class="text-sm text-slate-500">⚖️ น้ำหนักเปลี่ยนไป</div>
+          ${wChange == null
+            ? '<p class="text-base text-slate-400 mt-2">ยังไม่มีข้อมูลน้ำหนัก</p>'
+            : `<p class="text-2xl font-bold mt-2 ${wChange < 0 ? 'text-emerald-600' : wChange > 0 ? 'text-orange-600' : ''}">${wChange > 0 ? '+' : ''}${wChange} kg</p>
+               <p class="text-xs text-slate-400 mt-2">${startWeight} → ${latestWeight} kg</p>`}
+        </div>
+        <div class="${rCard}">
+          <div class="text-sm text-slate-500">🔥 พลังงานเทียบกับที่ร่างกายใช้</div>
+          ${hasData
+            ? `<p class="text-2xl font-bold mt-2">${deficit >= 0 ? 'น้อยกว่า' : 'มากกว่า'} ${rNum(Math.abs(deficit))} <span class="text-base font-normal text-slate-500">kcal/วัน</span></p>
+               <p class="text-xs text-slate-400 mt-2">${deficit >= 0 ? 'น้ำหนักมีแนวโน้มลดลง' : 'น้ำหนักมีแนวโน้มเพิ่มขึ้น'} (ร่างกายใช้ ~${rNum(r.tdee)} kcal/วัน)</p>`
+            : '<p class="text-base text-slate-400 mt-2">ยังไม่มีข้อมูล</p>'}
+        </div>`;
+
+      // Legend
+      const counts = { on: r.adherence.onTarget, over: r.adherence.over, under: r.adherence.under };
+      document.getElementById('r-legend').innerHTML = ['on', 'over', 'under'].map(s =>
+        `<span class="inline-flex items-center gap-1.5">${rDot(R_STATUS[s].color)} ${R_STATUS[s].label} <b>${counts[s]} วัน</b></span>`
+      ).join('') + '<span class="inline-flex items-center gap-1.5 text-slate-500"><span class="w-4 border-t-2 border-dashed border-slate-400"></span> เป้าหมาย</span>';
+
+      // Daily chart: every day in range, colored by status, dashed target line
+      const byDate = {};
+      r.dailySeries.forEach(d => { byDate[d.date] = d; });
+      const days = rDateRange(r.startDate, r.endDate);
+      const values = days.map(d => (byDate[d] ? byDate[d].calories : null));
+      if (reportChart) reportChart.destroy();
+      reportChart = null;
+      document.getElementById('r-chart-wrap').classList.toggle('hidden', !hasData);
+      document.getElementById('r-chart-empty').classList.toggle('hidden', hasData);
+      if (hasData) {
         reportChart = new Chart(document.getElementById('reportChart'), {
           type: 'bar',
-          data: { labels: r.dailySeries.map(d => d.date), datasets: [{ label: 'แคลอรี่', data: r.dailySeries.map(d => d.calories), backgroundColor: '#10b981' }] }
+          data: {
+            labels: days.map(d => rThaiDate(d)),
+            datasets: [
+              { type: 'line', label: 'เป้าหมาย', data: days.map(() => target), borderColor: '#94a3b8', borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0, order: 0 },
+              {
+                type: 'bar', label: 'กินไป', data: values, borderRadius: 6, maxBarThickness: 36, order: 1,
+                backgroundColor: values.map(v => (v == null ? 'transparent' : R_STATUS[rStatusOf(v, target)].color)),
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: { callbacks: { label: ctx => ctx.dataset.type === 'line' ? `เป้าหมาย ${rNum(target)} kcal` : `กินไป ${rNum(ctx.raw)} kcal` } },
+            },
+            scales: {
+              x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 10 } },
+              y: { beginAtZero: true },
+            },
+          },
         });
-      }).getReport(period);
+      }
+
+      // Over-target days
+      const overDays = days.map((d, i) => ({ date: d, kcal: values[i] }))
+        .filter(d => d.kcal != null && rStatusOf(d.kcal, target) === 'over');
+      const overEl = document.getElementById('r-over');
+      overEl.classList.toggle('hidden', !hasData);
+      overEl.innerHTML = `<h4 class="text-sm font-semibold text-red-600 dark:text-red-400 mb-2">วันที่กินเกินเป้า (${overDays.length} วัน)</h4>` +
+        (overDays.length
+          ? '<div class="flex flex-wrap gap-2">' + overDays.map(d =>
+            `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+              <b>${rThaiDate(d.date)}</b> ${rNum(d.kcal)} kcal (+${rNum(d.kcal - target)})</span>`).join('') + '</div>'
+          : '<p class="text-sm text-emerald-700 dark:text-emerald-300">ไม่มีวันที่กินเกินเป้าเลย เยี่ยมมาก!</p>');
+
+      // Macro split
+      const macros = [
+        { label: 'คาร์บ', g: r.avgCarbsG, kcal: r.avgCarbsG * 4, color: '#d9a441' },
+        { label: 'โปรตีน', g: r.avgProteinG, kcal: r.avgProteinG * 4, color: '#10b981' },
+        { label: 'ไขมัน', g: r.avgFatG, kcal: r.avgFatG * 9, color: '#e07a5f' },
+      ];
+      const mTotal = macros.reduce((s, m) => s + m.kcal, 0);
+      document.getElementById('r-macros').innerHTML = hasData && mTotal > 0 ? `
+        <div class="flex h-4 rounded-full overflow-hidden">
+          ${macros.map(m => `<div style="width:${(m.kcal / mTotal) * 100}%;background:${m.color}"></div>`).join('')}
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center mt-4">
+          ${macros.map(m => `<div>
+            <div class="flex items-center justify-center gap-1.5 text-sm text-slate-500">${rDot(m.color)} ${m.label}</div>
+            <p class="text-xl font-bold">${Math.round((m.kcal / mTotal) * 100)}%</p>
+            <p class="text-xs text-slate-400">${m.g} g/วัน</p></div>`).join('')}
+        </div>`
+        : '<p class="text-sm text-slate-400">ยังไม่มีข้อมูล</p>';
+
+      // Takeaways
+      const tips = r.strengths.map(s =>
+        `<div class="flex gap-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-sm"><span>✅</span><span>${rEsc(s)}</span></div>`)
+        .concat(r.improvements.map(s =>
+          `<div class="flex gap-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-sm"><span>⚠️</span><span>${rEsc(s)}</span></div>`));
+      document.getElementById('r-takeaways').innerHTML = tips.length ? tips.join('') : '<p class="text-sm text-slate-400">ยังไม่มีคำแนะนำในช่วงนี้</p>';
     }
 
     function askAI(q) {
