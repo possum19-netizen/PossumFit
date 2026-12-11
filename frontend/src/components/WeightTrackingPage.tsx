@@ -15,12 +15,51 @@ import { apiRequest } from '../api/client';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend);
 
+type RangeId = '1w' | '1m' | '3m' | '6m' | '1y' | 'all';
+type ViewId = 'day' | 'week' | 'month';
+
+const RANGES: Array<{ id: RangeId; label: string; days: number | null; view: ViewId }> = [
+  { id: '1w', label: '7 วัน', days: 7, view: 'day' },
+  { id: '1m', label: '1 เดือน', days: 30, view: 'day' },
+  { id: '3m', label: '3 เดือน', days: 90, view: 'week' },
+  { id: '6m', label: '6 เดือน', days: 182, view: 'week' },
+  { id: '1y', label: '1 ปี', days: 365, view: 'month' },
+  { id: 'all', label: 'ทั้งหมด', days: null, view: 'month' },
+];
+
+const VIEWS: Array<{ id: ViewId; label: string }> = [
+  { id: 'day', label: 'รายวัน' },
+  { id: 'week', label: 'รายสัปดาห์' },
+  { id: 'month', label: 'รายเดือน' },
+];
+
+const toIso = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Monday of the week the date falls in. */
+const weekStart = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return toIso(d);
+};
+
+const thaiDate = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+
 export const WeightTrackingPage: React.FC = () => {
   const [data, setData] = useState<any | null>(null);
   const [logDate, setLogDate] = useState(new Date().toISOString().slice(0, 10));
   const [weightKg, setWeightKg] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [range, setRange] = useState<RangeId>('3m');
+  const [view, setView] = useState<ViewId>('week');
+
+  // Picking a range also picks a sensible grouping; the user can still change it afterwards.
+  const changeRange = (id: RangeId) => {
+    setRange(id);
+    setView(RANGES.find((r) => r.id === id)!.view);
+  };
 
   const loadWeight = async () => {
     try {
@@ -56,30 +95,86 @@ export const WeightTrackingPage: React.FC = () => {
     loadWeight();
   };
 
-  const series = data?.analysis?.series || [];
+  const allSeries: Array<{ logDate: string; weightKg: number; movingAvg7d: number }> =
+    data?.analysis?.series || [];
+
+  // Keep only the chosen time range, counted back from today.
+  const cutoff = (() => {
+    const r = RANGES.find((x) => x.id === range)!;
+    if (r.days == null) return '';
+    const d = new Date();
+    d.setDate(d.getDate() - (r.days - 1));
+    return toIso(d);
+  })();
+  const series = allSeries.filter((s) => s.logDate >= cutoff);
+
+  // Group into days, weeks (starting Monday) or months, averaging each group.
+  const groups = (() => {
+    const map = new Map<string, number[]>();
+    for (const s of series) {
+      const key = view === 'day' ? s.logDate : view === 'week' ? weekStart(s.logDate) : s.logDate.slice(0, 7);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(s.weightKg);
+    }
+    return [...map.entries()].map(([key, ws]) => ({
+      key,
+      avg: Math.round((ws.reduce((a, b) => a + b, 0) / ws.length) * 10) / 10,
+      min: Math.min(...ws),
+      max: Math.max(...ws),
+      count: ws.length,
+    }));
+  })();
+
+  const groupLabel = (key: string) => {
+    if (view === 'month') {
+      return new Date(`${key}-01T00:00:00`).toLocaleDateString('th-TH', { month: 'short', year: '2-digit' });
+    }
+    return view === 'week' ? `สัปดาห์ ${thaiDate(key)}` : thaiDate(key);
+  };
+
+  const rangeStats = series.length
+    ? {
+        first: series[0].weightKg,
+        last: series[series.length - 1].weightKg,
+        min: Math.min(...series.map((s) => s.weightKg)),
+        max: Math.max(...series.map((s) => s.weightKg)),
+      }
+    : null;
+  const rangeChange = rangeStats ? Math.round((rangeStats.last - rangeStats.first) * 10) / 10 : 0;
+
   const chartData = {
-    labels: series.map((s: any) => s.logDate),
+    labels: groups.map((g) => groupLabel(g.key)),
     datasets: [
       {
-        label: 'น้ำหนักจริง (kg)',
-        data: series.map((s: any) => s.weightKg),
+        label:
+          view === 'day' ? 'น้ำหนักจริง (kg)' : view === 'week' ? 'เฉลี่ยรายสัปดาห์ (kg)' : 'เฉลี่ยรายเดือน (kg)',
+        data: groups.map((g) => g.avg),
         borderColor: '#4d7360',
         backgroundColor: '#4d7360',
+        pointRadius: groups.length > 60 ? 0 : 3,
         tension: 0.25,
       },
-      {
-        label: 'ค่าเฉลี่ย 7 วัน (kg)',
-        data: series.map((s: any) => s.movingAvg7d),
-        borderColor: '#b4432a',
-        borderDash: [5, 5],
-        tension: 0.3,
-      },
+      // The 7-day moving average only makes sense next to daily points.
+      ...(view === 'day'
+        ? [
+            {
+              label: 'ค่าเฉลี่ย 7 วัน (kg)',
+              data: series.map((s) => s.movingAvg7d),
+              borderColor: '#b4432a',
+              backgroundColor: '#b4432a',
+              borderDash: [5, 5],
+              pointRadius: 0,
+              tension: 0.3,
+            },
+          ]
+        : []),
       ...(data?.targetWeightKg
         ? [
             {
               label: 'เป้าหมาย (kg)',
-              data: series.map(() => data.targetWeightKg),
+              data: groups.map(() => data.targetWeightKg),
               borderColor: '#d9a441',
+              backgroundColor: '#d9a441',
               borderDash: [2, 4],
               pointRadius: 0,
             },
@@ -87,6 +182,33 @@ export const WeightTrackingPage: React.FC = () => {
         : []),
     ],
   };
+
+  const chartOptions: any = {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { position: 'bottom', labels: { boxWidth: 12, usePointStyle: true } },
+      tooltip: {
+        callbacks: {
+          afterBody: (items: any[]) => {
+            const g = groups[items[0]?.dataIndex];
+            if (!g || view === 'day') return '';
+            return `ต่ำสุด ${g.min} – สูงสุด ${g.max} kg (ชั่ง ${g.count} ครั้ง)`;
+          },
+        },
+      },
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+      y: { grid: { color: 'rgba(163,144,128,0.15)' }, ticks: { callback: (v: any) => `${v} kg` } },
+    },
+  };
+
+  const pill = (active: boolean) =>
+    `px-3 py-1.5 rounded-full text-xs font-medium transition ${
+      active ? 'bg-white dark:bg-slate-700 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+    }`;
 
   return (
     <div className="space-y-6">
@@ -198,12 +320,62 @@ export const WeightTrackingPage: React.FC = () => {
           </button>
         </form>
 
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-          <h3 className="font-semibold mb-4">กราฟแนวโน้มน้ำหนัก</h3>
-          {series.length > 0 ? (
-            <Line data={chartData} options={{ responsive: true }} />
+        <div className="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-semibold">กราฟแนวโน้มน้ำหนัก</h3>
+            <div className="flex rounded-full bg-slate-100 dark:bg-slate-800 p-1">
+              {VIEWS.map((v) => (
+                <button key={v.id} onClick={() => setView(v.id)} className={pill(view === v.id)}>
+                  {v.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1 rounded-2xl bg-slate-100 dark:bg-slate-800 p-1 w-fit">
+            {RANGES.map((r) => (
+              <button key={r.id} onClick={() => changeRange(r.id)} className={pill(range === r.id)}>
+                {r.label}
+              </button>
+            ))}
+          </div>
+
+          {rangeStats && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2.5">
+                <p className="text-xs text-slate-500">เปลี่ยนไป</p>
+                <p className={`font-bold ${rangeChange < 0 ? 'text-emerald-600' : rangeChange > 0 ? 'text-indigo-600' : ''}`}>
+                  {rangeChange > 0 ? '+' : ''}
+                  {rangeChange} kg
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2.5">
+                <p className="text-xs text-slate-500">เริ่ม → ล่าสุด</p>
+                <p className="font-bold">
+                  {rangeStats.first} → {rangeStats.last}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2.5">
+                <p className="text-xs text-slate-500">ต่ำสุด</p>
+                <p className="font-bold">{rangeStats.min} kg</p>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2.5">
+                <p className="text-xs text-slate-500">สูงสุด</p>
+                <p className="font-bold">{rangeStats.max} kg</p>
+              </div>
+            </div>
+          )}
+
+          {groups.length > 0 ? (
+            <div className="h-72">
+              <Line data={chartData as any} options={chartOptions} />
+            </div>
           ) : (
-            <p className="text-sm text-slate-400 py-12 text-center">ยังไม่มีข้อมูลน้ำหนักสำหรับแสดงกราฟ</p>
+            <p className="text-sm text-slate-400 py-12 text-center">
+              {allSeries.length > 0
+                ? 'ไม่มีข้อมูลน้ำหนักในช่วงเวลานี้ ลองเลือกช่วงที่ยาวขึ้น'
+                : 'ยังไม่มีข้อมูลน้ำหนักสำหรับแสดงกราฟ'}
+            </p>
           )}
         </div>
       </div>

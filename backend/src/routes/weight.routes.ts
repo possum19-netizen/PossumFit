@@ -17,7 +17,7 @@ router.get('/', async (req: Request, res: Response) => {
   const db = getDb();
   const [logsRes, profileRes] = await Promise.all([
     db.query(
-      'SELECT id, log_date, weight_kg, note, created_at FROM weight_logs WHERE user_id = $1 ORDER BY log_date ASC',
+      "SELECT id, TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date, weight_kg, note, created_at FROM weight_logs WHERE user_id = $1 ORDER BY log_date ASC",
       [req.user!.userId]
     ),
     db.query('SELECT * FROM user_profiles WHERE user_id = $1', [req.user!.userId]),
@@ -97,7 +97,7 @@ router.post('/', async (req: Request, res: Response) => {
      ON CONFLICT (user_id, log_date) DO UPDATE SET
        weight_kg = EXCLUDED.weight_kg,
        note = EXCLUDED.note
-     RETURNING id, log_date, weight_kg, note`,
+     RETURNING id, TO_CHAR(log_date, 'YYYY-MM-DD') AS log_date, weight_kg, note`,
     [req.user!.userId, logDate, weightKg, note]
   );
 
